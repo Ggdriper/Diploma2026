@@ -1,0 +1,96 @@
+server:
+  port: 8083
+
+spring:
+  application:
+    name: delivery-service
+
+  datasource:
+    url: ${SPRING_DATASOURCE_URL:jdbc:postgresql://localhost:5432/delivery}
+    username: postgres
+    password: postgres
+
+  jpa:
+    hibernate:
+      ddl-auto: validate
+    properties:
+      hibernate:
+        dialect: org.hibernate.dialect.PostgreSQLDialect
+        default_schema: courier
+
+  flyway:
+    enabled: true
+    locations: classpath:db/migration
+    schemas: courier
+    baseline-on-migrate: true
+
+  data:
+    redis:
+      host: ${SPRING_REDIS_HOST:localhost}
+      port: 6379
+
+  kafka:
+    bootstrap-servers: ${SPRING_KAFKA_BOOTSTRAP_SERVERS:localhost:9092}
+    producer:
+      key-serializer: org.apache.kafka.common.serialization.StringSerializer
+      value-serializer: org.apache.kafka.common.serialization.StringSerializer
+    consumer:
+      group-id: delivery-service
+      auto-offset-reset: earliest
+      key-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+      value-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+
+resilience4j:
+  circuitbreaker:
+    instances:
+      nominatim:
+        failure-rate-threshold: 50
+        slow-call-rate-threshold: 70
+        slow-call-duration-threshold: 3s
+        wait-duration-in-open-state: 30s
+        minimum-number-of-calls: 3
+        sliding-window-size: 10
+        permitted-number-of-calls-in-half-open-state: 2
+        register-health-indicator: true
+  retry:
+    instances:
+      nominatim:
+        max-attempts: 2
+        wait-duration: 1s
+      database:
+        max-attempts: 3
+        wait-duration: 500ms
+        retry-exceptions:
+          - org.springframework.dao.TransientDataAccessException
+          - java.sql.SQLException
+  timelimiter:
+    instances:
+      nominatim:
+        timeout-duration: 5s
+  bulkhead:
+    instances:
+      geocodingBulkhead:
+        max-concurrent-calls: 10
+        max-wait-duration: 500ms
+  thread-pool-bulkhead:
+    instances:
+      geocodingBulkhead:
+        max-thread-pool-size: 8
+        core-thread-pool-size: 4
+        queue-capacity: 30
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health, metrics, info, prometheus, circuitbreakers
+  endpoint:
+    health:
+      show-details: always
+  health:
+    circuitbreakers:
+      enabled: true
+
+logging:
+  level:
+    com.example.dostavka: INFO

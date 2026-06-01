@@ -1,0 +1,42 @@
+spring:
+  datasource:
+    url: jdbc:tc:postgresql:16-alpine:///delivery?TC_RECREATE=true&TC_INITSCRIPT=db/migration/V1__Init_orders.sql
+    username: postgres
+    password: postgres
+  jpa:
+    hibernate:
+      ddl-auto: none
+    show-sql: true
+  flyway:
+    enabled: true
+    schemas: orders
+    baseline-on-migrate: true
+  data:
+    redis:
+      host: ${TEST_REDIS_HOST:localhost}
+      port: ${TEST_REDIS_PORT:6379}
+  kafka:
+    bootstrap-servers: ${TEST_KAFKA_BOOTSTRAP:localhost:9092}
+    consumer:
+      auto-offset-reset: earliest
+      group-id: order-service-test
+
+jwt:
+  secret: "test-secret-key-must-be-at-least-32-bytes-long-for-tests"
+
+services:
+  delivery-service: http://localhost:18083
+  payment-service: http://localhost:18084
+
+resilience4j:
+  circuitbreaker:
+    instances:
+      delivery-service:
+        register-health-indicator: true
+      payment-service:
+        register-health-indicator: true
+
+logging:
+  level:
+    org.springframework.kafka: WARN
+    org.apache.kafka: WARN

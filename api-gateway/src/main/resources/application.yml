@@ -1,0 +1,92 @@
+server:
+  port: 8080
+
+spring:
+  application:
+    name: api-gateway
+
+  cloud:
+    gateway:
+      routes:
+        - id: user-service
+          uri: ${USER_SERVICE_URL:http://localhost:8081}
+          predicates:
+            - Path=/api/auth/**, /api/users/**
+
+        - id: user-service-actuator
+          uri: ${USER_SERVICE_URL:http://localhost:8081}
+          predicates:
+            - Path=/actuator/user/**
+          filters:
+            - StripPrefix=2
+            - PrefixPath=/actuator
+
+        - id: order-service
+          uri: ${ORDER_SERVICE_URL:http://localhost:8082}
+          predicates:
+            - Path=/api/orders/**, /api/products/**
+
+        - id: order-service-actuator
+          uri: ${ORDER_SERVICE_URL:http://localhost:8082}
+          predicates:
+            - Path=/actuator/order/**
+          filters:
+            - StripPrefix=2
+            - PrefixPath=/actuator
+
+        - id: delivery-service
+          uri: ${DELIVERY_SERVICE_URL:http://localhost:8083}
+          predicates:
+            - Path=/api/couriers/**, /api/delivery/**
+
+        - id: delivery-service-actuator
+          uri: ${DELIVERY_SERVICE_URL:http://localhost:8083}
+          predicates:
+            - Path=/actuator/delivery/**
+          filters:
+            - StripPrefix=2
+            - PrefixPath=/actuator
+
+        - id: payment-service
+          uri: ${PAYMENT_SERVICE_URL:http://localhost:8084}
+          predicates:
+            - Path=/api/payment/**, /api/payments/**
+
+        - id: payment-service-actuator
+          uri: ${PAYMENT_SERVICE_URL:http://localhost:8084}
+          predicates:
+            - Path=/actuator/payment/**
+          filters:
+            - StripPrefix=2
+            - PrefixPath=/actuator
+
+        - id: notification-service
+          uri: ${NOTIFICATION_SERVICE_URL:http://localhost:8085}
+          predicates:
+            - Path=/api/notifications/**, /ws/**
+
+        - id: notification-service-actuator
+          uri: ${NOTIFICATION_SERVICE_URL:http://localhost:8085}
+          predicates:
+            - Path=/actuator/notification/**
+          filters:
+            - StripPrefix=2
+            - PrefixPath=/actuator
+
+jwt:
+  secret: "dostavka-diploma-secret-key-2024-spring-boot-jwt"
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health, metrics, info, prometheus
+  endpoint:
+    health:
+      show-details: always
+
+logging:
+  level:
+    com.example.dostavka: DEBUG
+    org.springframework.cloud.gateway: DEBUG
+    org.springframework.web: DEBUG

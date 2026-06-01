@@ -1,0 +1,141 @@
+server:
+  port: 8082
+
+spring:
+  application:
+    name: order-service
+
+  datasource:
+    url: ${SPRING_DATASOURCE_URL:jdbc:postgresql://localhost:5432/delivery}
+    username: postgres
+    password: postgres
+    hikari:
+      maximum-pool-size: 15
+      minimum-idle: 3
+
+  jpa:
+    hibernate:
+      ddl-auto: validate
+    show-sql: false
+    properties:
+      hibernate:
+        dialect: org.hibernate.dialect.PostgreSQLDialect
+        default_schema: orders
+
+  flyway:
+    enabled: true
+    locations: classpath:db/migration
+    schemas: orders
+    baseline-on-migrate: true
+
+  data:
+    redis:
+      host: ${SPRING_REDIS_HOST:localhost}
+      port: 6379
+
+  kafka:
+    bootstrap-servers: ${SPRING_KAFKA_BOOTSTRAP_SERVERS:localhost:9092}
+    producer:
+      key-serializer: org.apache.kafka.common.serialization.StringSerializer
+      value-serializer: org.apache.kafka.common.serialization.StringSerializer
+    consumer:
+      group-id: order-service
+      auto-offset-reset: earliest
+      key-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+      value-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+
+jwt:
+  secret: "dostavka-diploma-secret-key-2024-spring-boot-jwt"
+
+services:
+  delivery-service: ${DELIVERY_SERVICE_URL:http://localhost:8083}
+  payment-service: ${PAYMENT_SERVICE_URL:http://localhost:8084}
+
+resilience4j:
+  circuitbreaker:
+    instances:
+      delivery-service:
+        failure-rate-threshold: 50
+        slow-call-rate-threshold: 70
+        slow-call-duration-threshold: 3s
+        wait-duration-in-open-state: 15s
+        minimum-number-of-calls: 5
+        sliding-window-size: 10
+        permitted-number-of-calls-in-half-open-state: 3
+        register-health-indicator: true
+      payment-service:
+        failure-rate-threshold: 50
+        slow-call-rate-threshold: 70
+        slow-call-duration-threshold: 3s
+        wait-duration-in-open-state: 20s
+        minimum-number-of-calls: 5
+        sliding-window-size: 10
+        permitted-number-of-calls-in-half-open-state: 3
+        register-health-indicator: true
+
+  retry:
+    instances:
+      database:
+        max-attempts: 3
+        wait-duration: 500ms
+      delivery-service:
+        max-attempts: 2
+        wait-duration: 1s
+      payment-service:
+        max-attempts: 3
+        wait-duration: 1s
+
+  timelimiter:
+    instances:
+      delivery-service:
+        timeout-duration: 3s
+      payment-service:
+        timeout-duration: 3s
+
+  bulkhead:
+    instances:
+      productsBulkhead:
+        max-concurrent-calls: 20
+        max-wait-duration: 500ms
+      deliveryBulkhead:
+        max-concurrent-calls: 10
+        max-wait-duration: 1s
+      paymentBulkhead:
+        max-concurrent-calls: 15
+        max-wait-duration: 500ms
+
+  thread-pool-bulkhead:
+    instances:
+      productsBulkhead:
+        max-thread-pool-size: 10
+        core-thread-pool-size: 5
+        queue-capacity: 50
+      deliveryBulkhead:
+        max-thread-pool-size: 5
+        core-thread-pool-size: 2
+        queue-capacity: 20
+      paymentBulkhead:
+        max-thread-pool-size: 8
+        core-thread-pool-size: 4
+        queue-capacity: 30
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health, metrics, info, prometheus, circuitbreakers, retries
+  endpoint:
+    health:
+      show-details: always
+  health:
+    circuitbreakers:
+      enabled: true
+  metrics:
+    export:
+      prometheus:
+        enabled: true
+
+logging:
+  level:
+    com.example.dostavka: DEBUG
+    org.springframework.security: DEBUG

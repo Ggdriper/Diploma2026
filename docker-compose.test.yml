@@ -1,0 +1,232 @@
+version: '3.8'
+
+# Тестовое окружение для главы 6 диплома.
+# Использует выделенные порты, чтобы избежать конфликтов с dev-контуром.
+# Запуск: docker-compose -f docker-compose.test.yml up -d
+
+services:
+  postgres-test:
+    image: postgres:16-alpine
+    container_name: dostavka-postgres-test
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+      POSTGRES_DB: delivery
+    ports:
+      - "15432:5432"
+    volumes:
+      - postgres_test_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d delivery"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+    networks:
+      - dostavka-test-network
+
+  redis-test:
+    image: redis:7-alpine
+    container_name: dostavka-redis-test
+    ports:
+      - "16379:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+    networks:
+      - dostavka-test-network
+
+  zookeeper-test:
+    image: confluentinc/cp-zookeeper:7.4.0
+    container_name: dostavka-zookeeper-test
+    environment:
+      ZOOKEEPER_CLIENT_PORT: 2181
+      ZOOKEEPER_TICK_TIME: 2000
+    ports:
+      - "12181:2181"
+    networks:
+      - dostavka-test-network
+
+  kafka-test:
+    image: confluentinc/cp-kafka:7.4.0
+    container_name: dostavka-kafka-test
+    depends_on:
+      - zookeeper-test
+    ports:
+      - "19092:9092"
+      - "29092:29092"
+    environment:
+      KAFKA_BROKER_ID: 1
+      KAFKA_ZOOKEEPER_CONNECT: zookeeper-test:2181
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: PLAINTEXT:PLAINTEXT,PLAINTEXT_HOST:PLAINTEXT
+      KAFKA_LISTENERS: PLAINTEXT://0.0.0.0:29092,PLAINTEXT_HOST://0.0.0.0:9092
+      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://kafka-test:29092,PLAINTEXT_HOST://localhost:19092
+      KAFKA_INTER_BROKER_LISTENER_NAME: PLAINTEXT
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
+      KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 1
+      KAFKA_AUTO_CREATE_TOPICS_ENABLE: "true"
+    healthcheck:
+      test: ["CMD-SHELL", "kafka-broker-api-versions --bootstrap-server localhost:9092 || exit 1"]
+      interval: 10s
+      timeout: 10s
+      retries: 10
+      start_period: 30s
+    networks:
+      - dostavka-test-network
+
+  kafka-ui-test:
+    image: provectuslabs/kafka-ui:latest
+    container_name: dostavka-kafka-ui-test
+    depends_on:
+      kafka-test:
+        condition: service_healthy
+    ports:
+      - "18090:8080"
+    environment:
+      KAFKA_CLUSTERS_0_NAME: dostavka-test
+      KAFKA_CLUSTERS_0_BOOTSTRAPSERVERS: kafka-test:29092
+    networks:
+      - dostavka-test-network
+
+  wiremock-test:
+    image: wiremock/wiremock:3.3.1
+    container_name: dostavka-wiremock-test
+    ports:
+      - "18089:8080"
+    volumes:
+      - ./testing/wiremock/mappings:/home/wiremock/mappings
+    networks:
+      - dostavka-test-network
+
+  # Микросервисы в тестовом окружении (опционально — для E2E и chaos-тестов)
+  user-service-test:
+    build:
+      context: ./user-service
+      dockerfile: ../Dockerfile
+    container_name: dostavka-user-service-test
+    ports:
+      - "18081:8081"
+    environment:
+      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres-test:5432/delivery
+      SPRING_REDIS_HOST: redis-test
+      SPRING_KAFKA_BOOTSTRAP_SERVERS: kafka-test:29092
+    depends_on:
+      postgres-test:
+        condition: service_healthy
+      redis-test:
+        condition: service_healthy
+      kafka-test:
+        condition: service_healthy
+    networks:
+      - dostavka-test-network
+
+  order-service-test:
+    build:
+      context: ./order-service
+      dockerfile: ../Dockerfile
+    container_name: dostavka-order-service-test
+    ports:
+      - "18082:8082"
+    environment:
+      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres-test:5432/delivery
+      SPRING_REDIS_HOST: redis-test
+      SPRING_KAFKA_BOOTSTRAP_SERVERS: kafka-test:29092
+      DELIVERY_SERVICE_URL: http://dostavka-delivery-service-test:8083
+      PAYMENT_SERVICE_URL: http://dostavka-payment-service-test:8084
+    depends_on:
+      postgres-test:
+        condition: service_healthy
+      redis-test:
+        condition: service_healthy
+      kafka-test:
+        condition: service_healthy
+    networks:
+      - dostavka-test-network
+
+  delivery-service-test:
+    build:
+      context: ./delivery-service
+      dockerfile: ../Dockerfile
+    container_name: dostavka-delivery-service-test
+    ports:
+      - "18083:8083"
+    environment:
+      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres-test:5432/delivery
+      SPRING_REDIS_HOST: redis-test
+      SPRING_KAFKA_BOOTSTRAP_SERVERS: kafka-test:29092
+    depends_on:
+      postgres-test:
+        condition: service_healthy
+      redis-test:
+        condition: service_healthy
+      kafka-test:
+        condition: service_healthy
+    networks:
+      - dostavka-test-network
+
+  payment-service-test:
+    build:
+      context: ./payment-service
+      dockerfile: ../Dockerfile
+    container_name: dostavka-payment-service-test
+    ports:
+      - "18084:8084"
+    environment:
+      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres-test:5432/delivery
+      SPRING_REDIS_HOST: redis-test
+      SPRING_KAFKA_BOOTSTRAP_SERVERS: kafka-test:29092
+    depends_on:
+      postgres-test:
+        condition: service_healthy
+      redis-test:
+        condition: service_healthy
+      kafka-test:
+        condition: service_healthy
+    networks:
+      - dostavka-test-network
+
+  notification-service-test:
+    build:
+      context: ./notification-service
+      dockerfile: ../Dockerfile
+    container_name: dostavka-notification-service-test
+    ports:
+      - "18085:8085"
+    environment:
+      SPRING_KAFKA_BOOTSTRAP_SERVERS: kafka-test:29092
+    depends_on:
+      kafka-test:
+        condition: service_healthy
+    networks:
+      - dostavka-test-network
+
+  api-gateway-test:
+    build:
+      context: ./api-gateway
+      dockerfile: ../Dockerfile
+    container_name: dostavka-api-gateway-test
+    ports:
+      - "18080:8080"
+    environment:
+      USER_SERVICE_URL: http://dostavka-user-service-test:8081
+      ORDER_SERVICE_URL: http://dostavka-order-service-test:8082
+      DELIVERY_SERVICE_URL: http://dostavka-delivery-service-test:8083
+      PAYMENT_SERVICE_URL: http://dostavka-payment-service-test:8084
+      NOTIFICATION_SERVICE_URL: http://dostavka-notification-service-test:8085
+    depends_on:
+      - user-service-test
+      - order-service-test
+      - delivery-service-test
+      - payment-service-test
+      - notification-service-test
+    networks:
+      - dostavka-test-network
+
+networks:
+  dostavka-test-network:
+    driver: bridge
+
+volumes:
+  postgres_test_data:

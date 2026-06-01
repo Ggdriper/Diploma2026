@@ -1,0 +1,284 @@
+{
+  "info": {
+    "_postman_id": "dostavka-diploma-e2e",
+    "name": "Dostavka API — E2E Tests",
+    "description": "Сквозное функциональное тестирование микросервисной системы доставки (глава 6.5)",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "item": [
+    {
+      "name": "Auth",
+      "item": [
+        {
+          "name": "01 Login admin",
+          "request": {
+            "method": "POST",
+            "header": [{"key": "Content-Type", "value": "application/json"}],
+            "url": "{{gateway}}/api/auth/login",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"email\":\"admin@delivery.com\",\"password\":\"password123\"}"
+            }
+          },
+          "event": [{
+            "listen": "test",
+            "script": {
+              "exec": [
+                "pm.test('Status 200', () => pm.response.to.have.status(200));",
+                "pm.test('Token present', () => {",
+                "  var json = pm.response.json();",
+                "  pm.expect(json.token).to.be.a('string');",
+                "  pm.environment.set('adminToken', json.token);",
+                "});"
+              ]
+            }
+          }]
+        },
+        {
+          "name": "02 Login user",
+          "request": {
+            "method": "POST",
+            "header": [{"key": "Content-Type", "value": "application/json"}],
+            "url": "{{gateway}}/api/auth/login",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"email\":\"user@delivery.com\",\"password\":\"password123\"}"
+            }
+          },
+          "event": [{
+            "listen": "test",
+            "script": {
+              "exec": [
+                "pm.test('Status 200', () => pm.response.to.have.status(200));",
+                "var json = pm.response.json();",
+                "pm.environment.set('userToken', json.token);"
+              ]
+            }
+          }]
+        },
+        {
+          "name": "03 Register new user",
+          "request": {
+            "method": "POST",
+            "header": [{"key": "Content-Type", "value": "application/json"}],
+            "url": "{{gateway}}/api/auth/register",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"email\":\"new-user-{{$randomInt}}@delivery.com\",\"password\":\"password123\",\"firstName\":\"Test\",\"lastName\":\"User\"}"
+            }
+          },
+          "event": [{
+            "listen": "test",
+            "script": {
+              "exec": [
+                "pm.test('Status 201', () => pm.response.to.have.status(201));",
+                "var json = pm.response.json();",
+                "pm.expect(json.user.role).to.eql('USER');"
+              ]
+            }
+          }]
+        }
+      ]
+    },
+    {
+      "name": "Catalog",
+      "item": [
+        {
+          "name": "04 Get products",
+          "request": {
+            "method": "GET",
+            "header": [{"key": "Authorization", "value": "Bearer {{userToken}}"}],
+            "url": "{{gateway}}/api/products"
+          },
+          "event": [{
+            "listen": "test",
+            "script": {
+              "exec": [
+                "pm.test('Status 200', () => pm.response.to.have.status(200));",
+                "pm.test('Non-empty list', () => {",
+                "  var list = pm.response.json();",
+                "  pm.expect(list).to.be.an('array').that.is.not.empty;",
+                "  pm.environment.set('productId', list[0].id);",
+                "});"
+              ]
+            }
+          }]
+        }
+      ]
+    },
+    {
+      "name": "Orders",
+      "item": [
+        {
+          "name": "05 Delivery cost",
+          "request": {
+            "method": "GET",
+            "header": [{"key": "Authorization", "value": "Bearer {{userToken}}"}],
+            "url": {
+              "raw": "{{gateway}}/api/delivery/cost?address=Светланская 10",
+              "query": [{"key": "address", "value": "Светланская 10"}]
+            }
+          },
+          "event": [{
+            "listen": "test",
+            "script": {
+              "exec": [
+                "pm.test('Status 200', () => pm.response.to.have.status(200));",
+                "pm.test('Cost > 0', () => pm.expect(parseFloat(pm.response.text())).to.be.greaterThan(0));"
+              ]
+            }
+          }]
+        },
+        {
+          "name": "06 Create order",
+          "request": {
+            "method": "POST",
+            "header": [
+              {"key": "Authorization", "value": "Bearer {{userToken}}"},
+              {"key": "Content-Type", "value": "application/json"}
+            ],
+            "url": "{{gateway}}/api/orders",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"deliveryAddress\":\"Луговая 15\",\"items\":[{\"productId\":\"{{productId}}\",\"quantity\":2}]}"
+            }
+          },
+          "event": [{
+            "listen": "test",
+            "script": {
+              "exec": [
+                "pm.test('Status 201', () => pm.response.to.have.status(201));",
+                "var json = pm.response.json();",
+                "pm.expect(json.status).to.eql('PAYMENT_PENDING');",
+                "pm.environment.set('orderId', json.id);"
+              ]
+            }
+          }]
+        },
+        {
+          "name": "07 Process payment",
+          "request": {
+            "method": "POST",
+            "header": [
+              {"key": "Authorization", "value": "Bearer {{userToken}}"},
+              {"key": "Content-Type", "value": "application/json"}
+            ],
+            "url": "{{gateway}}/api/payment/process",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"orderId\":\"{{orderId}}\",\"amount\":500}"
+            }
+          },
+          "event": [{
+            "listen": "test",
+            "script": {
+              "exec": [
+                "pm.test('Status 200 or 503 (fallback)', () => {",
+                "  pm.expect(pm.response.code).to.be.oneOf([200, 503]);",
+                "});"
+              ]
+            }
+          }]
+        },
+        {
+          "name": "08 Get order status (async)",
+          "request": {
+            "method": "GET",
+            "header": [{"key": "Authorization", "value": "Bearer {{userToken}}"}],
+            "url": "{{gateway}}/api/orders/{{orderId}}"
+          },
+          "event": [{
+            "listen": "test",
+            "script": {
+              "exec": [
+                "pm.test('Status 200', () => pm.response.to.have.status(200));",
+                "var json = pm.response.json();",
+                "pm.expect(['PAYMENT_PENDING','PAID','PAYMENT_FAILED']).to.include(json.status);"
+              ]
+            }
+          }]
+        }
+      ]
+    },
+    {
+      "name": "Security",
+      "item": [
+        {
+          "name": "09 No JWT → 401",
+          "request": {
+            "method": "GET",
+            "url": "{{gateway}}/api/orders/my"
+          },
+          "event": [{
+            "listen": "test",
+            "script": {
+              "exec": ["pm.test('Status 401', () => pm.response.to.have.status(401));"]
+            }
+          }]
+        },
+        {
+          "name": "10 User cannot access admin endpoint",
+          "request": {
+            "method": "GET",
+            "header": [{"key": "Authorization", "value": "Bearer {{userToken}}"}],
+            "url": "{{gateway}}/api/orders"
+          },
+          "event": [{
+            "listen": "test",
+            "script": {
+              "exec": ["pm.test('Status 403', () => pm.response.to.have.status(403));"]
+            }
+          }]
+        }
+      ]
+    },
+    {
+      "name": "Monitoring",
+      "item": [
+        {
+          "name": "11 Resilience status",
+          "request": {
+            "method": "GET",
+            "header": [{"key": "Authorization", "value": "Bearer {{adminToken}}"}],
+            "url": "{{gateway}}/api/orders/resilience/status"
+          },
+          "event": [{
+            "listen": "test",
+            "script": {
+              "exec": [
+                "pm.test('Status 200', () => pm.response.to.have.status(200));",
+                "var json = pm.response.json();",
+                "pm.expect(json).to.have.property('circuitBreakers');",
+                "pm.expect(json).to.have.property('retries');",
+                "pm.expect(json).to.have.property('bulkheads');"
+              ]
+            }
+          }]
+        },
+        {
+          "name": "12 Actuator health",
+          "request": {
+            "method": "GET",
+            "url": "{{gateway}}/actuator/order/health"
+          },
+          "event": [{
+            "listen": "test",
+            "script": {
+              "exec": [
+                "pm.test('Status 200', () => pm.response.to.have.status(200));",
+                "pm.expect(pm.response.json().status).to.eql('UP');"
+              ]
+            }
+          }]
+        }
+      ]
+    }
+  ],
+  "variable": [
+    {
+      "key": "gateway",
+      "value": "http://localhost:18080",
+      "type": "string"
+    }
+  ]
+}

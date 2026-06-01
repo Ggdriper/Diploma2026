@@ -1,0 +1,65 @@
+{
+  "mappings": [
+    {
+      "request": {
+        "method": "GET",
+        "urlPath": "/search",
+        "queryParameters": {
+          "q": {
+            "matches": ".*Владивосток.*"
+          },
+          "format": {
+            "equalTo": "json"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "jsonBody": [
+          {
+            "place_id": 123456789,
+            "lat": "43.1155",
+            "lon": "131.8855",
+            "display_name": "Владивосток, Приморский край, Россия"
+          }
+        ]
+      }
+    },
+    {
+      "request": {
+        "method": "GET",
+        "urlPath": "/search",
+        "queryParameters": {
+          "q": {
+            "matches": ".*НесуществующийАдрес.*"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "jsonBody": []
+      }
+    },
+    {
+      "request": {
+        "method": "GET",
+        "urlPath": "/search"
+      },
+      "response": {
+        "status": 503,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "jsonBody": {
+          "error": "Service Unavailable (simulated)"
+        }
+      }
+    }
+  ]
+}

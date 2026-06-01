@@ -1,0 +1,28 @@
+spring:
+  datasource:
+    url: jdbc:tc:postgresql:16-alpine:///delivery?TC_RECREATE=true
+    username: postgres
+    password: postgres
+  jpa:
+    hibernate:
+      ddl-auto: none
+    show-sql: true
+  flyway:
+    enabled: true
+    schemas: auth
+    baseline-on-migrate: true
+  data:
+    redis:
+      host: ${TEST_REDIS_HOST:localhost}
+      port: ${TEST_REDIS_PORT:6379}
+  kafka:
+    bootstrap-servers: ${TEST_KAFKA_BOOTSTRAP:localhost:9092}
+
+jwt:
+  secret: "test-secret-key-must-be-at-least-32-bytes-long-for-tests"
+  expiration-ms: 3600000
+
+logging:
+  level:
+    org.springframework.kafka: WARN
+    org.apache.kafka: WARN
